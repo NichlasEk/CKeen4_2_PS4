@@ -399,26 +399,34 @@ def emit_insn(
     if mnem in JCC_MAP:
         tgt = parse_imm(ops[0]) & 0xFFFF
         if tgt in insns:
+            if tgt <= off:
+                return f"if ({JCC_MAP[mnem]}) {{ dos_tick(cpu); if (cpu->halted) return; goto L_{tgt:04X}; }}"
             return f"if ({JCC_MAP[mnem]}) goto L_{tgt:04X};"
         return f"if ({JCC_MAP[mnem]}) {{ dos_dispatch(cpu, CS, 0x{tgt:04X}u); return; }}"
 
     if mnem == "jcxz":
         tgt = parse_imm(ops[0]) & 0xFFFF
         if tgt in insns:
+            if tgt <= off:
+                return f"if (CX == 0) {{ dos_tick(cpu); if (cpu->halted) return; goto L_{tgt:04X}; }}"
             return f"if (CX == 0) goto L_{tgt:04X};"
         return f"if (CX == 0) {{ dos_dispatch(cpu, CS, 0x{tgt:04X}u); return; }}"
 
     if mnem == "loop":
         tgt = parse_imm(ops[0]) & 0xFFFF
-        return f"if (--CX != 0) goto L_{tgt:04X};" if tgt in insns else f"if (--CX != 0) {{ dos_dispatch(cpu, CS, 0x{tgt:04X}u); return; }}"
+        if tgt in insns:
+            if tgt <= off:
+                return f"if (--CX != 0) {{ dos_tick(cpu); if (cpu->halted) return; goto L_{tgt:04X}; }}"
+            return f"if (--CX != 0) goto L_{tgt:04X};"
+        return f"if (--CX != 0) {{ dos_dispatch(cpu, CS, 0x{tgt:04X}u); return; }}"
 
     if mnem == "loope":
         tgt = parse_imm(ops[0]) & 0xFFFF
-        return f"if (--CX != 0 && CC_E) goto L_{tgt:04X};"
+        return f"if (--CX != 0 && CC_E) {{ dos_tick(cpu); if (cpu->halted) return; goto L_{tgt:04X}; }}"
 
     if mnem == "loopne":
         tgt = parse_imm(ops[0]) & 0xFFFF
-        return f"if (--CX != 0 && CC_NE) goto L_{tgt:04X};"
+        return f"if (--CX != 0 && CC_NE) {{ dos_tick(cpu); if (cpu->halted) return; goto L_{tgt:04X}; }}"
 
     if mnem == "jmp":
         if ops[0].startswith("0x"):
@@ -426,6 +434,8 @@ def emit_insn(
             if (f_seg, tgt) in func_entries and tgt != f_off:
                 return f"cpu->ip = 0x{tgt:04X}u; fn_{f_seg:04X}_{tgt:04X}(cpu); return;"
             if tgt in insns:
+                if tgt <= off:
+                    return f"dos_tick(cpu); if (cpu->halted) return; goto L_{tgt:04X};"
                 return f"goto L_{tgt:04X};"
             return f"dos_dispatch(cpu, CS, 0x{tgt:04X}u); return;"
         op0 = parse_operand(ops[0])

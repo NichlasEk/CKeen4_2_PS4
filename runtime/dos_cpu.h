@@ -82,6 +82,13 @@ void dos_int(DosCpu *cpu, uint8_t num);
 void dos_dispatch(DosCpu *cpu, uint16_t seg, uint16_t off);
 void dos_interp_run(DosCpu *cpu, uint16_t stop_sp);
 void dos_check_irq(DosCpu *cpu);
+void dos_periodic_irq(DosCpu *cpu);
+
+static inline void dos_tick(DosCpu *cpu) {
+    if (__builtin_expect((++cpu->insn_count & 0x7FFu) == 0, 0)) {
+        dos_periodic_irq(cpu);
+    }
+}
 
 /* Linear address helper (wraps at 20-bit A20 boundary) */
 static inline uint32_t dos_lin(uint16_t seg, uint16_t off) {
