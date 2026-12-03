@@ -334,7 +334,7 @@ static int g_periodic_cnt = 0;
 void dos_periodic_irq(DosCpu *cpu) {
     if (cpu->halted || g_in_irq) return;
     if (dos_get_flag(cpu, FLAG_IF)) {
-        if (kbd_has_pending_irq()) {
+        while (kbd_has_pending_irq() && dos_get_flag(cpu, FLAG_IF)) {
             kbd_consume_irq();
             dos_invoke_irq(cpu, 0x09);
         }

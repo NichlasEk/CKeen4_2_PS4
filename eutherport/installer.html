@@ -32,7 +32,7 @@ function selectResources(entries) {
     for (const entry of entries) {
         if (!entry.path.startsWith(prefix)) continue;
         const name = entry.path.slice(prefix.length).toUpperCase();
-        if (!/^(?:KEEN4E\.EXE|EGAGRAPH\.CK4|GAMEMAPS\.CK4|AUDIO\.CK4|CONFIG\.CK4|SAVEGAM[0-9]\.CK4)$/.test(name)) continue;
+        if (!/^(?:KEEN4E\.EXE|EGAGRAPH\.CK4|GAMEMAPS\.CK4|AUDIO\.CK4|SAVEGAM[0-9]\.CK4)$/.test(name)) continue;
         if (selected.has(name)) throw Error('Duplicate resource: ' + name);
         total += entry.size;
         if (total > limit || entry.size > 16 * 1024 * 1024) throw Error('Game data exceeds the size limit.');

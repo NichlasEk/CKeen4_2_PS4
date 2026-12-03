@@ -67,6 +67,11 @@ static uint8_t g_opl_addr = 0;
 static uint8_t g_opl_reg[256];
 static uint8_t g_opl_status = 0;
 static bool g_opl_wf_enable = false;
+static uint32_t g_opl_write_count = 0;
+static uint32_t g_opl_keyon_count = 0;
+
+uint32_t audio_get_opl_writes(void) { return g_opl_write_count; }
+uint32_t audio_get_opl_keyons(void) { return g_opl_keyon_count; }
 
 /* PC Speaker */
 static bool g_spk_on = false;
@@ -99,6 +104,7 @@ void audio_opl_out8(uint16_t port, uint8_t val) {
         return;
     }
     if (port != 0x0389) return;
+    g_opl_write_count++;
 
     uint8_t reg = g_opl_addr;
     g_opl_reg[reg] = val;
@@ -153,6 +159,7 @@ void audio_opl_out8(uint16_t port, uint8_t val) {
             g_ch[ch].block = (val >> 2) & 0x07u;
             bool new_on = (val & 0x20u) != 0;
             if (new_on && !g_ch[ch].key_on) {
+                g_opl_keyon_count++;
                 for (int i = 0; i < 2; i++) {
                     g_ch[ch].op[i].env_state = ENV_ATTACK;
                     g_ch[ch].op[i].phase = 0.0;
@@ -283,7 +290,7 @@ void audio_mix_stereo_s16(int16_t *out_lr, size_t num_frames) {
             mix += (g_spk_phase < 0.5 ? 0.15 : -0.15);
         }
 
-        double scaled = mix * 6000.0;
+        double scaled = mix * 9500.0;
         if (scaled > 32767.0) scaled = 32767.0;
         if (scaled < -32768.0) scaled = -32768.0;
         int16_t s = (int16_t)scaled;

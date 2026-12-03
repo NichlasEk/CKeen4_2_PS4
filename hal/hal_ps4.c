@@ -31,6 +31,7 @@ static uint32_t         *g_vo_scanout[VO_BUFFERS];
 static size_t            g_vo_mem_size = 0;
 static int64_t           g_vo_flips = 0;
 static int               g_vo_registered = 0;
+static uint64_t          g_last_present_us = 0;
 static bool              g_fullscreen_169 = false;
 static bool              g_last_aspect = false;
 
@@ -157,7 +158,8 @@ bool hal_init(bool headless) {
 
     sceUserServiceInitialize(NULL);
     if (sceUserServiceGetInitialUser(&g_user_id) == 0) {
-        if (scePadInit() == 0) {
+        int prc = scePadInit();
+        if (prc == 0 || (uint32_t)prc == 0x80920001u /* ALREADY_INIT */) {
             g_pad_handle = scePadOpen(g_user_id, ORBIS_PAD_PORT_TYPE_STANDARD, 0, NULL);
             if (g_pad_handle < 0) {
                 g_pad_handle = scePadGetHandle(g_user_id, ORBIS_PAD_PORT_TYPE_STANDARD, 0);
@@ -192,17 +194,20 @@ static void emit_key_edge(bool now, bool prev, uint8_t scancode) {
 void hal_poll_events(void) {
     if (g_pad_handle < 0) return;
     OrbisPadData pad;
+    memset(&pad, 0, sizeof(pad));
     if (scePadReadState(g_pad_handle, &pad) != 0) return;
+    if (!pad.connected) return;
 
     uint32_t b = pad.buttons;
     uint32_t pb = g_prev_buttons;
 
-    /* Combine D-pad and left analog stick */
+    /* Combine D-pad and left analog stick (ignore 0,0 uninitialized readings) */
     uint8_t dirs = 0;
-    if ((b & ORBIS_PAD_BUTTON_UP)    || pad.leftStick.y < 64)  dirs |= 1u;
-    if ((b & ORBIS_PAD_BUTTON_DOWN)  || pad.leftStick.y > 192) dirs |= 2u;
-    if ((b & ORBIS_PAD_BUTTON_LEFT)  || pad.leftStick.x < 64)  dirs |= 4u;
-    if ((b & ORBIS_PAD_BUTTON_RIGHT) || pad.leftStick.x > 192) dirs |= 8u;
+    bool stick_valid = (pad.leftStick.x != 0 || pad.leftStick.y != 0);
+    if ((b & ORBIS_PAD_BUTTON_UP)    || (stick_valid && pad.leftStick.y < 72))  dirs |= 1u;
+    if ((b & ORBIS_PAD_BUTTON_DOWN)  || (stick_valid && pad.leftStick.y > 184)) dirs |= 2u;
+    if ((b & ORBIS_PAD_BUTTON_LEFT)  || (stick_valid && pad.leftStick.x < 72))  dirs |= 4u;
+    if ((b & ORBIS_PAD_BUTTON_RIGHT) || (stick_valid && pad.leftStick.x > 184)) dirs |= 8u;
 
     /* L3 + R3 together opens / closes the Cheat Menu */
     bool l3r3_now = ((b & ORBIS_PAD_BUTTON_L3) != 0) && ((b & ORBIS_PAD_BUTTON_R3) != 0);
@@ -254,6 +259,20 @@ void hal_poll_events(void) {
 void hal_present_frame(const uint32_t *rgba_320x200) {
     if (!g_vo_registered) return;
 
+    /* Pace to ~60 Hz so periodic renders don't flood the VSync flip queue */
+    uint64_t now_us = sceKernelGetProcessTime();
+    if (g_last_present_us != 0 && (now_us - g_last_present_us) < 15000u) {
+        return;
+    }
+
+    /* Wait for previous flip to complete when triple-buffer queue is full */
+    if (g_vo_flips >= 2) {
+        OrbisKernelEvent ev;
+        int out_num = 0;
+        OrbisKernelUseconds timeout = 33333;
+        sceKernelWaitEqueue(g_vo_queue, &ev, 1, &out_num, &timeout);
+    }
+
     int idx = (int)(g_vo_flips % VO_BUFFERS);
     uint32_t *dst_base = g_vo_scanout[idx];
 
@@ -285,6 +304,7 @@ void hal_present_frame(const uint32_t *rgba_320x200) {
 
     sceVideoOutSubmitFlip(g_vo_handle, idx, ORBIS_VIDEO_OUT_FLIP_VSYNC, g_vo_flips + 1);
     g_vo_flips++;
+    g_last_present_us = sceKernelGetProcessTime();
 }
 
 bool hal_should_quit(void) {
