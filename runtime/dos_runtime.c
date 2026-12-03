@@ -347,6 +347,141 @@ void dos_periodic_irq(DosCpu *cpu) {
 }
 
 /* ---------------------------------------------------------------------------
+ * Clean-room in-memory LZEXE v0.91 unpacker (lets PS4 load original KEEN4E.EXE)
+ * --------------------------------------------------------------------------- */
+typedef struct {
+    const uint8_t *data;
+    size_t pos;
+    size_t len;
+    uint16_t bits;
+    int count;
+} LzBs;
+
+static uint16_t lz_u16(const uint8_t *p) {
+    return (uint16_t)p[0] | ((uint16_t)p[1] << 8);
+}
+
+static uint16_t lz_read_u16(LzBs *b) {
+    if (b->pos + 2 > b->len) return 0;
+    uint16_t v = lz_u16(b->data + b->pos);
+    b->pos += 2;
+    return v;
+}
+
+static uint8_t lz_read_u8(LzBs *b) {
+    if (b->pos >= b->len) return 0;
+    return b->data[b->pos++];
+}
+
+static int lz_get_bit(LzBs *b) {
+    int bit = b->bits & 1;
+    b->bits >>= 1;
+    if (--b->count == 0) {
+        b->bits = lz_read_u16(b);
+        b->count = 16;
+    }
+    return bit;
+}
+
+static bool load_mz_image(const char *exe_path, uint8_t *dst_img, size_t expected_size) {
+    int fd = open(exe_path, O_RDONLY);
+    if (fd < 0) {
+        fprintf(stderr, "[dos] Failed to open %s\n", exe_path);
+        return false;
+    }
+    off_t fsize = lseek(fd, 0, SEEK_END);
+    lseek(fd, 0, SEEK_SET);
+    if (fsize < 0x20) {
+        close(fd);
+        return false;
+    }
+
+    uint8_t *raw = (uint8_t *)malloc((size_t)fsize);
+    if (!raw) {
+        close(fd);
+        return false;
+    }
+    size_t rem = (size_t)fsize;
+    uint8_t *p = raw;
+    while (rem > 0) {
+        ssize_t n = read(fd, p, rem);
+        if (n <= 0) break;
+        p += n;
+        rem -= (size_t)n;
+    }
+    close(fd);
+    if (rem != 0 || raw[0] != 'M' || raw[1] != 'Z') {
+        free(raw);
+        return false;
+    }
+
+    uint16_t hdr_para = lz_u16(raw + 8);
+    uint16_t cs = lz_u16(raw + 22);
+    uint16_t reloc_off = lz_u16(raw + 24);
+
+    if (reloc_off == 0x1C && fsize >= 0x20 && memcmp(raw + 0x1C, "LZ91", 4) == 0) {
+        /* LZEXE v0.91 packed original KEEN4E.EXE -> unpack directly into dst_img */
+        size_t info_off = (size_t)(hdr_para + cs) * 16u;
+        if (info_off + 14 > (size_t)fsize) { free(raw); return false; }
+        uint16_t comp_para = lz_u16(raw + info_off + 8);
+        size_t comp_start = (size_t)hdr_para * 16u;
+        size_t comp_len = (size_t)comp_para * 16u;
+        if (comp_start + comp_len > (size_t)fsize) { free(raw); return false; }
+
+        LzBs bs = { raw + comp_start, 0, comp_len, 0, 16 };
+        bs.bits = lz_read_u16(&bs);
+        size_t out_pos = 0;
+
+        while (out_pos <= expected_size) {
+            if (lz_get_bit(&bs)) {
+                if (out_pos < expected_size) dst_img[out_pos] = lz_read_u8(&bs);
+                out_pos++;
+                continue;
+            }
+            int length = 0;
+            int span = 0;
+            if (!lz_get_bit(&bs)) {
+                length = ((lz_get_bit(&bs) << 1) | lz_get_bit(&bs)) + 2;
+                span = (int)lz_read_u8(&bs) - 256;
+            } else {
+                uint16_t word = lz_read_u16(&bs);
+                uint8_t lo = (uint8_t)(word & 0xFFu);
+                uint8_t hi = (uint8_t)(word >> 8);
+                span = (int)(((uint16_t)(((hi >> 3) | 0xE0u) << 8)) | lo) - 0x10000;
+                uint8_t lb = hi & 0x07u;
+                if (lb != 0) {
+                    length = (int)lb + 2;
+                } else {
+                    uint8_t extra = lz_read_u8(&bs);
+                    if (extra == 0) break;
+                    if (extra == 1) continue;
+                    length = (int)extra + 1;
+                }
+            }
+            int src = (int)out_pos + span;
+            if (src < 0) { free(raw); return false; }
+            for (int i = 0; i < length; i++) {
+                if (out_pos < expected_size) dst_img[out_pos] = dst_img[src];
+                out_pos++;
+                src++;
+            }
+        }
+        free(raw);
+        return out_pos == expected_size;
+    } else {
+        /* Already unpacked MZ executable */
+        size_t hdr_size = (size_t)hdr_para * 16u;
+        if ((size_t)fsize < hdr_size + expected_size) {
+            free(raw);
+            return false;
+        }
+        memcpy(dst_img, raw + hdr_size, expected_size);
+        free(raw);
+        return true;
+    }
+}
+
+/* ---------------------------------------------------------------------------
  * Runtime Init / MZ Loader / Execution
  * --------------------------------------------------------------------------- */
 bool dos_runtime_init(DosCpu *cpu, const char *data_dir, const char *exe_path) {
@@ -358,31 +493,10 @@ bool dos_runtime_init(DosCpu *cpu, const char *data_dir, const char *exe_path) {
     cpu->load_seg = DOS_LOAD_SEG;
     cpu->flags = FLAG_IF | 0x0002u;
 
-    /* Load unpacked MZ binary into DOS memory at DOS_LOAD_SEG:0000 */
-    int fd = open(exe_path, O_RDONLY);
-    if (fd < 0) {
-        fprintf(stderr, "[dos] Failed to open %s\n", exe_path);
-        return false;
-    }
-    off_t fsize = lseek(fd, 0, SEEK_END);
-    lseek(fd, 0, SEEK_SET);
-    if (fsize < (off_t)(KEEN4_HDR_SIZE + KEEN4_IMAGE_SIZE)) {
-        fprintf(stderr, "[dos] Unpacked EXE too small (%ld bytes)\n", (long)fsize);
-        close(fd);
-        return false;
-    }
-    lseek(fd, (off_t)KEEN4_HDR_SIZE, SEEK_SET);
+    /* Load MZ binary (either unpacked or original LZEXE v0.91 KEEN4E.EXE) */
     uint8_t *dst = cpu->mem + ((uint32_t)DOS_LOAD_SEG << 4);
-    size_t remaining = KEEN4_IMAGE_SIZE;
-    while (remaining > 0) {
-        ssize_t n = read(fd, dst, remaining);
-        if (n <= 0) break;
-        dst += n;
-        remaining -= (size_t)n;
-    }
-    close(fd);
-    if (remaining != 0) {
-        fprintf(stderr, "[dos] Short read on %s\n", exe_path);
+    if (!load_mz_image(exe_path, dst, KEEN4_IMAGE_SIZE)) {
+        fprintf(stderr, "[dos] Failed to load/unpack MZ image from %s\n", exe_path);
         return false;
     }
 

@@ -10,6 +10,7 @@ generated/
 # Build outputs & packages
 build/
 build-ps4/
+build-ps4-eutherport/
 dist/
 *.pkg
 *.fself

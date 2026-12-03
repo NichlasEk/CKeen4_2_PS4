@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Commander Keen 4 · EutherPort</title>
+<style>
+:root{color-scheme:dark;font:18px system-ui;background:#091529;color:#eef8ff}
+main{max-width:37rem;margin:10vh auto;padding:1.5rem}
+h1{color:#ffe84c}
+p{line-height:1.45}
+label{display:block;margin:1.5rem 0}
+input{display:block;margin-top:.4rem;font:inherit;max-width:100%}
+output{display:block;color:#55ffff;margin-top:1rem}
+</style>
+<main>
+<h1>Install Commander Keen 4 data</h1>
+<p>Select your own Commander Keen 4 DOS folder or a ZIP containing it. The folder with <code>KEEN4E.EXE</code>, <code>EGAGRAPH.CK4</code>, <code>GAMEMAPS.CK4</code> and <code>AUDIO.CK4</code> can be inside a wrapper directory. Your files are transferred directly to your PS4 over your local network.</p>
+<label>Choose a folder<input id="folder" type="file" webkitdirectory multiple></label>
+<label>Choose a ZIP<input id="archive" type="file" accept=".zip,application/zip"></label>
+<output role="status" id="status"></output>
+</main>
+<script>/* EMBED_FFLATE */</script>
+<script>
+const limit = 128 * 1024 * 1024;
+const required = ['KEEN4E.EXE', 'EGAGRAPH.CK4', 'GAMEMAPS.CK4', 'AUDIO.CK4'];
+const output = document.getElementById('status');
+
+function selectResources(entries) {
+    const exes = entries.filter(e => /(^|\/)KEEN4E\.EXE$/i.test(e.path) && !e.path.startsWith('__MACOSX/'));
+    if (exes.length !== 1) throw Error('Select one Commander Keen 4 installation containing KEEN4E.EXE.');
+    const prefix = exes[0].path.slice(0, -10);
+    const selected = new Map();
+    let total = 0;
+    for (const entry of entries) {
+        if (!entry.path.startsWith(prefix)) continue;
+        const name = entry.path.slice(prefix.length).toUpperCase();
+        if (!/^(?:KEEN4E\.EXE|EGAGRAPH\.CK4|GAMEMAPS\.CK4|AUDIO\.CK4|CONFIG\.CK4|SAVEGAM[0-9]\.CK4)$/.test(name)) continue;
+        if (selected.has(name)) throw Error('Duplicate resource: ' + name);
+        total += entry.size;
+        if (total > limit || entry.size > 16 * 1024 * 1024) throw Error('Game data exceeds the size limit.');
+        selected.set(name, entry);
+    }
+    for (const name of required) {
+        if (!selected.get(name)?.size) throw Error('Missing required game file: ' + name);
+    }
+    return selected;
+}
+
+async function makeUpload(input) {
+    const files = Object.create(null);
+    if (input.id === 'archive') {
+        const archive = input.files[0];
+        if (archive.size > limit) throw Error('ZIP exceeds 128 MiB.');
+        const bytes = new Uint8Array(await archive.arrayBuffer());
+        const entries = [];
+        fflate.unzipSync(bytes, {filter(e) {
+            entries.push({path:e.name, size:e.originalSize});
+            return false;
+        }});
+        const selected = selectResources(entries);
+        const paths = new Set(Array.from(selected.values(), e => e.path));
+        const extracted = fflate.unzipSync(bytes, {filter:e => paths.has(e.name)});
+        for (const [name, entry] of selected) files[name] = extracted[entry.path];
+    } else {
+        const entries = Array.from(input.files, file => ({path:file.webkitRelativePath, size:file.size, file}));
+        for (const [name, entry] of selectResources(entries))
+            files[name] = new Uint8Array(await entry.file.arrayBuffer());
+    }
+    files['IMPORT.OK'] = new Uint8Array([1]);
+    return fflate.zipSync(files, {level:0});
+}
+
+async function install(event) {
+    const input = event.target;
+    if (!input.files.length) return;
+    const inputs = document.querySelectorAll('input');
+    inputs.forEach(i => i.disabled = true);
+    try {
+        output.textContent = 'Preparing game files…';
+        const body = await makeUpload(input);
+        output.textContent = 'Sending game files to your console…';
+        const response = await fetch('/upload?filename=CKeen4.zip', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/octet-stream'},
+            body
+        });
+        const report = await response.json();
+        if (!response.ok || report.state !== 'complete')
+            throw Error(report.error || 'The console could not verify the transferred files.');
+        output.textContent = 'Transfer complete. Commander Keen 4 is starting on your console.';
+    } catch (error) {
+        output.textContent = 'Installation failed. ' + error.message;
+        input.value = '';
+        inputs.forEach(i => i.disabled = false);
+    }
+}
+document.querySelectorAll('input').forEach(input => input.addEventListener('change', install));
+</script></html>
