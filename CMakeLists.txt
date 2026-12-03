@@ -16,6 +16,7 @@ set(RUNTIME_SOURCES
     ${CMAKE_SOURCE_DIR}/runtime/dos_runtime.c
     ${CMAKE_SOURCE_DIR}/runtime/dos_int21.c
     ${CMAKE_SOURCE_DIR}/runtime/dos_interp.c
+    ${CMAKE_SOURCE_DIR}/runtime/cheat_menu.c
     ${CMAKE_SOURCE_DIR}/runtime/hw_ega.c
     ${CMAKE_SOURCE_DIR}/runtime/hw_pit_kbd.c
     ${CMAKE_SOURCE_DIR}/runtime/hw_audio.c

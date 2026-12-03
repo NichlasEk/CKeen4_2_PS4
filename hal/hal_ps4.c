@@ -1,4 +1,5 @@
 #include "hal.h"
+#include "cheat_menu.h"
 #include "hw_ega.h"
 #include "hw_pit_kbd.h"
 #include "hw_audio.h"
@@ -41,6 +42,8 @@ static int32_t           g_user_id = -1;
 static int32_t           g_pad_handle = -1;
 static uint32_t          g_prev_buttons = 0;
 static uint8_t           g_prev_dirs = 0;
+static uint32_t          g_cheat_btns = 0;
+static bool              g_l3r3_held = false;
 
 static int32_t           g_audio_port = -1;
 static OrbisPthread      g_audio_thread;
@@ -201,6 +204,28 @@ void hal_poll_events(void) {
     if ((b & ORBIS_PAD_BUTTON_LEFT)  || pad.leftStick.x < 64)  dirs |= 4u;
     if ((b & ORBIS_PAD_BUTTON_RIGHT) || pad.leftStick.x > 192) dirs |= 8u;
 
+    /* L3 + R3 together opens / closes the Cheat Menu */
+    bool l3r3_now = ((b & ORBIS_PAD_BUTTON_L3) != 0) && ((b & ORBIS_PAD_BUTTON_R3) != 0);
+    if (l3r3_now && !g_l3r3_held) {
+        g_cheat_btns |= CHEAT_BTN_TOGGLE;
+    }
+    g_l3r3_held = l3r3_now;
+
+    if (cheat_menu_is_open()) {
+        if ((dirs & 1u) && !(g_prev_dirs & 1u)) g_cheat_btns |= CHEAT_BTN_UP;
+        if ((dirs & 2u) && !(g_prev_dirs & 2u)) g_cheat_btns |= CHEAT_BTN_DOWN;
+        if ((dirs & 4u) && !(g_prev_dirs & 4u)) g_cheat_btns |= CHEAT_BTN_LEFT;
+        if ((dirs & 8u) && !(g_prev_dirs & 8u)) g_cheat_btns |= CHEAT_BTN_RIGHT;
+        if ((b & ORBIS_PAD_BUTTON_CROSS) && !(pb & ORBIS_PAD_BUTTON_CROSS)) g_cheat_btns |= CHEAT_BTN_ACCEPT;
+        if (((b & ORBIS_PAD_BUTTON_CIRCLE) && !(pb & ORBIS_PAD_BUTTON_CIRCLE)) ||
+            ((b & ORBIS_PAD_BUTTON_OPTIONS) && !(pb & ORBIS_PAD_BUTTON_OPTIONS))) {
+            g_cheat_btns |= CHEAT_BTN_BACK;
+        }
+        g_prev_dirs = dirs;
+        g_prev_buttons = b;
+        return;
+    }
+
     emit_key_edge((dirs & 1u) != 0, (g_prev_dirs & 1u) != 0, 0x48); /* Up */
     emit_key_edge((dirs & 2u) != 0, (g_prev_dirs & 2u) != 0, 0x50); /* Down */
     emit_key_edge((dirs & 4u) != 0, (g_prev_dirs & 4u) != 0, 0x4B); /* Left */
@@ -218,8 +243,8 @@ void hal_poll_events(void) {
     emit_key_edge((b & ORBIS_PAD_BUTTON_L2) != 0,       (pb & ORBIS_PAD_BUTTON_L2) != 0,       0x15); /* Y */
     emit_key_edge((b & ORBIS_PAD_BUTTON_R2) != 0,       (pb & ORBIS_PAD_BUTTON_R2) != 0,       0x31); /* N */
 
-    /* L3 toggles 4:3 pillarbox vs 16:9 fullscreen */
-    if ((b & ORBIS_PAD_BUTTON_L3) && !(pb & ORBIS_PAD_BUTTON_L3)) {
+    /* L3 alone toggles 4:3 pillarbox vs 16:9 fullscreen */
+    if ((b & ORBIS_PAD_BUTTON_L3) && !(pb & ORBIS_PAD_BUTTON_L3) && !(b & ORBIS_PAD_BUTTON_R3)) {
         g_fullscreen_169 = !g_fullscreen_169;
     }
 
@@ -270,4 +295,10 @@ bool hal_save_ppm(const char *path, const uint32_t *rgba_320x200) {
     (void)path;
     (void)rgba_320x200;
     return false;
+}
+
+uint32_t hal_take_cheat_buttons(void) {
+    uint32_t m = g_cheat_btns;
+    g_cheat_btns = 0;
+    return m;
 }

@@ -1,4 +1,5 @@
 #include "dos_runtime.h"
+#include "cheat_menu.h"
 #include "hw_ega.h"
 #include "hw_pit_kbd.h"
 #include "hal.h"
@@ -23,6 +24,14 @@ static uint32_t g_fb[EGA_WIDTH * EGA_HEIGHT];
 
 void dos_on_render_only(void) {
     hal_poll_events();
+    cheat_menu_update(&g_cpu, hal_take_cheat_buttons());
+    while (cheat_menu_is_open() && !hal_should_quit()) {
+        ega_render_rgba(g_fb);
+        cheat_menu_render(&g_cpu, g_fb);
+        hal_present_frame(g_fb);
+        hal_poll_events();
+        cheat_menu_update(&g_cpu, hal_take_cheat_buttons());
+    }
     ega_render_rgba(g_fb);
     hal_present_frame(g_fb);
     if (hal_should_quit()) {
@@ -97,6 +106,7 @@ int main(void) {
         return 1;
     }
 
+    cheat_menu_init();
     ps4_trace("[keen4] Launching Commander Keen 4!");
     dos_runtime_run(&g_cpu);
 

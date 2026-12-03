@@ -38,6 +38,15 @@ Saves (`SAVEGAM*.CK4`) and configuration (`CONFIG.CK4`) are stored in the same d
 | Quick Save / Quick Load | **L1 / R1** | `F2` / `F3` |
 | Dialog Yes / No | **L2 / R2** | `Y` / `N` |
 | Toggle 4:3 Pillarbox / 16:9 | **L3** | — |
+| Open / Close Cheat Menu | **L3 + R3** | `F9` (Linux) |
+
+### In-Game Cheat Menu (`L3 + R3`)
+
+Press **L3 + R3** together during play to pause and open the cheat menu (D-pad to navigate, **Cross** to toggle/select, **Circle** or **L3 + R3** to resume):
+- **God Mode (Invincible):** Toggles Keen 4's native invincibility flag.
+- **Level Select (Warp 00–18):** Use Left/Right to pick any of the 19 maps (*Shadowlands* through *BWB Megarocket*) and press **Cross** to warp immediately.
+- **Free Items:** Grants 99 Neural Stunner shots, 99 of all 4 gems, and the Wetsuit.
+- **Extra Lives (+5):** Adds 5 lives (up to 99).
 
 ---
 

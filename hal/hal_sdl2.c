@@ -1,4 +1,5 @@
 #include "hal.h"
+#include "cheat_menu.h"
 #include "hw_ega.h"
 #include "hw_pit_kbd.h"
 #include "hw_audio.h"
@@ -14,6 +15,7 @@ static SDL_Renderer *g_ren = NULL;
 static SDL_Texture *g_tex = NULL;
 static SDL_AudioDeviceID g_audio_dev = 0;
 static uint32_t g_last_frame_ms = 0;
+static uint32_t g_cheat_btns = 0;
 
 static void sdl_audio_cb(void *userdata, Uint8 *stream, int len) {
     (void)userdata;
@@ -149,11 +151,25 @@ void hal_poll_events(void) {
         if (ev.type == SDL_QUIT) {
             g_quit = true;
         } else if (ev.type == SDL_KEYDOWN && !ev.key.repeat) {
-            uint8_t sc = sdl_scancode_to_xt(ev.key.keysym.scancode);
-            if (sc) kbd_push_scancode(sc);
+            SDL_Scancode s = ev.key.keysym.scancode;
+            if (s == SDL_SCANCODE_F9) {
+                g_cheat_btns |= CHEAT_BTN_TOGGLE;
+            } else if (cheat_menu_is_open()) {
+                if (s == SDL_SCANCODE_UP) g_cheat_btns |= CHEAT_BTN_UP;
+                else if (s == SDL_SCANCODE_DOWN) g_cheat_btns |= CHEAT_BTN_DOWN;
+                else if (s == SDL_SCANCODE_LEFT) g_cheat_btns |= CHEAT_BTN_LEFT;
+                else if (s == SDL_SCANCODE_RIGHT) g_cheat_btns |= CHEAT_BTN_RIGHT;
+                else if (s == SDL_SCANCODE_RETURN || s == SDL_SCANCODE_SPACE) g_cheat_btns |= CHEAT_BTN_ACCEPT;
+                else if (s == SDL_SCANCODE_ESCAPE) g_cheat_btns |= CHEAT_BTN_BACK;
+            } else {
+                uint8_t sc = sdl_scancode_to_xt(s);
+                if (sc) kbd_push_scancode(sc);
+            }
         } else if (ev.type == SDL_KEYUP) {
-            uint8_t sc = sdl_scancode_to_xt(ev.key.keysym.scancode);
-            if (sc) kbd_push_scancode((uint8_t)(sc | 0x80u));
+            if (!cheat_menu_is_open()) {
+                uint8_t sc = sdl_scancode_to_xt(ev.key.keysym.scancode);
+                if (sc) kbd_push_scancode((uint8_t)(sc | 0x80u));
+            }
         }
     }
 }
@@ -193,4 +209,10 @@ bool hal_save_ppm(const char *path, const uint32_t *rgba_320x200) {
     }
     fclose(f);
     return true;
+}
+
+uint32_t hal_take_cheat_buttons(void) {
+    uint32_t m = g_cheat_btns;
+    g_cheat_btns = 0;
+    return m;
 }

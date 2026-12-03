@@ -14,6 +14,7 @@ void hal_poll_events(void);
 void hal_present_frame(const uint32_t *rgba_320x200);
 bool hal_should_quit(void);
 bool hal_save_ppm(const char *path, const uint32_t *rgba_320x200);
+uint32_t hal_take_cheat_buttons(void);
 
 #ifdef __cplusplus
 }

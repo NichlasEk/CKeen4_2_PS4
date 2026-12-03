@@ -1,4 +1,5 @@
 #include "dos_runtime.h"
+#include "cheat_menu.h"
 #include "hw_ega.h"
 #include "hw_pit_kbd.h"
 #include "hal.h"
@@ -13,6 +14,8 @@ static int g_max_frames = 0;
 static int g_frame_count = 0;
 static const char *g_screenshot_path = NULL;
 static bool g_inject_keys = false;
+static bool g_headless_mode = false;
+static bool g_test_cheat = false;
 
 void dos_on_render_only(void) {
     hal_poll_events();
@@ -31,7 +34,30 @@ void dos_on_render_only(void) {
         if (g_frame_count == 986) kbd_push_scancode(0x1C | 0x80);
     }
 
+    uint32_t cbtns = hal_take_cheat_buttons();
+    if (g_test_cheat) {
+        if (g_frame_count == 1280) cbtns |= CHEAT_BTN_TOGGLE;    /* Open cheat menu */
+        if (g_frame_count == 1285) cbtns |= CHEAT_BTN_ACCEPT;    /* Toggle God Mode ON */
+        if (g_frame_count == 1290) cbtns |= CHEAT_BTN_DOWN;      /* Move to Level Select */
+        if (g_frame_count == 1295) cbtns |= CHEAT_BTN_RIGHT;     /* Select 01 Border Village */
+        if (g_frame_count == 1310) cbtns |= CHEAT_BTN_ACCEPT;    /* Warp to Border Village! */
+    }
+    cheat_menu_update(&g_cpu, cbtns);
+
+    if (!g_headless_mode) {
+        while (cheat_menu_is_open() && !hal_should_quit()) {
+            ega_render_rgba(g_fb);
+            cheat_menu_render(&g_cpu, g_fb);
+            hal_present_frame(g_fb);
+            hal_poll_events();
+            cheat_menu_update(&g_cpu, hal_take_cheat_buttons());
+        }
+    }
+
     ega_render_rgba(g_fb);
+    if (cheat_menu_is_open()) {
+        cheat_menu_render(&g_cpu, g_fb);
+    }
     hal_present_frame(g_fb);
     g_frame_count++;
 
@@ -72,8 +98,13 @@ int main(int argc, char **argv) {
             exe_path = argv[++i];
         } else if (strcmp(argv[i], "--auto-keys") == 0) {
             g_inject_keys = true;
+        } else if (strcmp(argv[i], "--test-cheat") == 0) {
+            g_inject_keys = true;
+            g_test_cheat = true;
         }
     }
+    g_headless_mode = headless;
+    cheat_menu_init();
 
     if (!hal_init(headless)) {
         fprintf(stderr, "[keen4] HAL init failed\n");
