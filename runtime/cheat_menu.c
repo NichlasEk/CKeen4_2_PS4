@@ -1,5 +1,6 @@
 #include "cheat_menu.h"
 #include "hw_ega.h"
+#include "hw_pit_kbd.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -50,6 +51,35 @@ static bool g_open = false;
 static int g_cursor = 0;
 static int g_selected_level = 1;
 static char g_status_msg[48] = "";
+
+/* Virtual On-Screen Keyboard (L3) — 4 rows x 10 cols */
+#define VKBD_ROWS 4
+#define VKBD_COLS 10
+typedef struct {
+    const char *label;
+    uint8_t scancode;
+    bool close_after;
+} VKey;
+
+static const VKey kVkbdGrid[VKBD_ROWS][VKBD_COLS] = {
+    { {"1",0x02,false},{"2",0x03,false},{"3",0x04,false},{"4",0x05,false},{"5",0x06,false},
+      {"6",0x07,false},{"7",0x08,false},{"8",0x09,false},{"9",0x0A,false},{"0",0x0B,false} },
+    { {"Q",0x10,false},{"W",0x11,false},{"E",0x12,false},{"R",0x13,false},{"T",0x14,false},
+      {"Y",0x15,false},{"U",0x16,false},{"I",0x17,false},{"O",0x18,false},{"P",0x19,false} },
+    { {"A",0x1E,false},{"S",0x1F,false},{"D",0x20,false},{"F",0x21,false},{"G",0x22,false},
+      {"H",0x23,false},{"J",0x24,false},{"K",0x25,false},{"L",0x26,false},{"-",0x0C,false} },
+    { {"Z",0x2C,false},{"X",0x2D,false},{"C",0x2E,false},{"V",0x2F,false},{"B",0x30,false},
+      {"N",0x31,false},{"M",0x32,false},{"SPC",0x39,false},{"DEL",0x0E,false},{"OK",0x1C,true} },
+};
+
+static bool g_vkbd_open = false;
+static int g_vkbd_r = 1;
+static int g_vkbd_c = 0;
+
+static void vkbd_send_key(uint8_t sc) {
+    kbd_push_scancode(sc);
+    kbd_push_scancode((uint8_t)(sc | 0x80u));
+}
 
 /* Compact 5x7 uppercase/digit/symbol bitmap font (5 columns x 7 rows per glyph) */
 static const uint8_t *glyph_rows(char c) {
@@ -166,10 +196,17 @@ void cheat_menu_init(void) {
     g_cursor = 0;
     g_selected_level = 1;
     g_status_msg[0] = '\0';
+    g_vkbd_open = false;
+    g_vkbd_r = 1;
+    g_vkbd_c = 0;
 }
 
 bool cheat_menu_is_open(void) {
     return g_open;
+}
+
+bool vkbd_is_open(void) {
+    return g_vkbd_open;
 }
 
 void cheat_menu_open(void) {
@@ -183,6 +220,7 @@ void cheat_menu_close(void) {
 
 bool cheat_menu_update(DosCpu *cpu, uint32_t pressed_mask) {
     if (pressed_mask & CHEAT_BTN_TOGGLE) {
+        g_vkbd_open = false;
         g_open = !g_open;
         if (g_open) {
             uint16_t cur_map = dos_r16(cpu, dgroup_seg(cpu), OFF_MAPON);
@@ -190,6 +228,30 @@ bool cheat_menu_update(DosCpu *cpu, uint32_t pressed_mask) {
             g_status_msg[0] = '\0';
         }
         return g_open;
+    }
+
+    if (!g_open && (pressed_mask & CHEAT_BTN_VKBD)) {
+        g_vkbd_open = !g_vkbd_open;
+        return false;
+    }
+
+    if (!g_open && g_vkbd_open) {
+        if (pressed_mask & CHEAT_BTN_BACK) {
+            g_vkbd_open = false;
+            return false;
+        }
+        if (pressed_mask & CHEAT_BTN_UP)    g_vkbd_r = (g_vkbd_r + VKBD_ROWS - 1) % VKBD_ROWS;
+        if (pressed_mask & CHEAT_BTN_DOWN)  g_vkbd_r = (g_vkbd_r + 1) % VKBD_ROWS;
+        if (pressed_mask & CHEAT_BTN_LEFT)  g_vkbd_c = (g_vkbd_c + VKBD_COLS - 1) % VKBD_COLS;
+        if (pressed_mask & CHEAT_BTN_RIGHT) g_vkbd_c = (g_vkbd_c + 1) % VKBD_COLS;
+        if (pressed_mask & CHEAT_BTN_VKBD_BS) vkbd_send_key(0x0E); /* Backspace */
+        if (pressed_mask & CHEAT_BTN_VKBD_SP) vkbd_send_key(0x39); /* Space */
+        if (pressed_mask & CHEAT_BTN_ACCEPT) {
+            const VKey *k = &kVkbdGrid[g_vkbd_r][g_vkbd_c];
+            vkbd_send_key(k->scancode);
+            if (k->close_after) g_vkbd_open = false;
+        }
+        return false;
     }
 
     if (!g_open) return false;
@@ -305,6 +367,44 @@ void cheat_menu_render(DosCpu *cpu, uint32_t *fb_320x200) {
         draw_text(fb_320x200, bx + 14, by + bh - 26, g_status_msg, 0xFF55FF55u);
     }
     draw_text(fb_320x200, bx + 14, by + bh - 14, "D-PAD:MOVE  X:OK  O/L3+R3:BACK", 0xFF88CCEEu);
+}
+
+void vkbd_render(uint32_t *fb_320x200) {
+    if (!g_vkbd_open) return;
+
+    /* Compact bottom panel (304 x 86) so Save Game / High Score text box stays visible above */
+    const int bx = 8, by = 110, bw = 304, bh = 86;
+    fill_rect(fb_320x200, bx, by, bw, bh, 0xFF0A1636u, true);
+    fill_rect(fb_320x200, bx, by, bw, 2, 0xFF55FFFFu, false);
+    fill_rect(fb_320x200, bx, by + bh - 2, bw, 2, 0xFF55FFFFu, false);
+    fill_rect(fb_320x200, bx, by, 2, bh, 0xFF55FFFFu, false);
+    fill_rect(fb_320x200, bx + bw - 2, by, 2, bh, 0xFF55FFFFu, false);
+
+    draw_text(fb_320x200, bx + 8, by + 5, "KEYBOARD  X:TYPE  []:DEL  O/L3:CLOSE", 0xFFFFEE55u);
+
+    const int cell_w = 29;
+    const int cell_h = 15;
+    const int gx = bx + 7;
+    const int gy = by + 17;
+
+    for (int r = 0; r < VKBD_ROWS; r++) {
+        for (int c = 0; c < VKBD_COLS; c++) {
+            int cx = gx + c * cell_w;
+            int cy = gy + r * (cell_h + 1);
+            bool sel = (r == g_vkbd_r && c == g_vkbd_c);
+            uint32_t bg = sel ? 0xFF008855u : 0xFF142A54u;
+            fill_rect(fb_320x200, cx, cy, cell_w - 2, cell_h - 1, bg, false);
+            if (sel) {
+                fill_rect(fb_320x200, cx, cy, cell_w - 2, 1, 0xFFFFEE55u, false);
+                fill_rect(fb_320x200, cx, cy + cell_h - 2, cell_w - 2, 1, 0xFFFFEE55u, false);
+            }
+            const char *lbl = kVkbdGrid[r][c].label;
+            int len = (int)strlen(lbl);
+            int tx = cx + ((cell_w - 2) - len * 6) / 2;
+            uint32_t fg = sel ? 0xFFFFFFFFu : (kVkbdGrid[r][c].close_after ? 0xFF55FF55u : 0xFFCCEEFFu);
+            draw_text(fb_320x200, tx, cy + 4, lbl, fg);
+        }
+    }
 }
 
 void cheat_menu_draw_loading(uint32_t *fb_320x200) {

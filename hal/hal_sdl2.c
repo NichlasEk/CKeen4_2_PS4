@@ -156,19 +156,22 @@ void hal_poll_events(void) {
             SDL_Scancode s = ev.key.keysym.scancode;
             if (s == SDL_SCANCODE_F9) {
                 g_cheat_btns |= CHEAT_BTN_TOGGLE;
-            } else if (cheat_menu_is_open()) {
+            } else if (s == SDL_SCANCODE_F8) {
+                g_cheat_btns |= CHEAT_BTN_VKBD;
+            } else if (cheat_menu_is_open() || vkbd_is_open()) {
                 if (s == SDL_SCANCODE_UP) g_cheat_btns |= CHEAT_BTN_UP;
                 else if (s == SDL_SCANCODE_DOWN) g_cheat_btns |= CHEAT_BTN_DOWN;
                 else if (s == SDL_SCANCODE_LEFT) g_cheat_btns |= CHEAT_BTN_LEFT;
                 else if (s == SDL_SCANCODE_RIGHT) g_cheat_btns |= CHEAT_BTN_RIGHT;
                 else if (s == SDL_SCANCODE_RETURN || s == SDL_SCANCODE_SPACE) g_cheat_btns |= CHEAT_BTN_ACCEPT;
+                else if (s == SDL_SCANCODE_BACKSPACE) g_cheat_btns |= CHEAT_BTN_VKBD_BS;
                 else if (s == SDL_SCANCODE_ESCAPE) g_cheat_btns |= CHEAT_BTN_BACK;
             } else {
                 uint8_t sc = sdl_scancode_to_xt(s);
                 if (sc) kbd_push_scancode(sc);
             }
         } else if (ev.type == SDL_KEYUP) {
-            if (!cheat_menu_is_open()) {
+            if (!cheat_menu_is_open() && !vkbd_is_open()) {
                 uint8_t sc = sdl_scancode_to_xt(ev.key.keysym.scancode);
                 if (sc) kbd_push_scancode((uint8_t)(sc | 0x80u));
             }

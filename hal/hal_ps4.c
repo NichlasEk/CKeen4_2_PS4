@@ -210,18 +210,37 @@ void hal_poll_events(void) {
     if ((b & ORBIS_PAD_BUTTON_RIGHT) || (stick_valid && pad.leftStick.x > 184)) dirs |= 8u;
 
     /* L3 + R3 together opens / closes the Cheat Menu */
-    bool l3r3_now = ((b & ORBIS_PAD_BUTTON_L3) != 0) && ((b & ORBIS_PAD_BUTTON_R3) != 0);
+    bool l3_now = (b & ORBIS_PAD_BUTTON_L3) != 0;
+    bool r3_now = (b & ORBIS_PAD_BUTTON_R3) != 0;
+    bool l3_prev = (pb & ORBIS_PAD_BUTTON_L3) != 0;
+    bool r3_prev = (pb & ORBIS_PAD_BUTTON_R3) != 0;
+    bool l3r3_now = l3_now && r3_now;
     if (l3r3_now && !g_l3r3_held) {
         g_cheat_btns |= CHEAT_BTN_TOGGLE;
+    } else if (!l3r3_now && !g_l3r3_held) {
+        /* L3 alone toggles Virtual On-Screen Keyboard (Save Game / High Scores) */
+        if (l3_now && !l3_prev && !r3_now) {
+            g_cheat_btns |= CHEAT_BTN_VKBD;
+        }
+        /* R3 alone toggles 4:3 pillarbox vs 16:9 fullscreen */
+        if (r3_now && !r3_prev && !l3_now && !cheat_menu_is_open() && !vkbd_is_open()) {
+            g_fullscreen_169 = !g_fullscreen_169;
+        }
     }
-    g_l3r3_held = l3r3_now;
+    if (!l3_now && !r3_now) {
+        g_l3r3_held = false;
+    } else if (l3r3_now) {
+        g_l3r3_held = true;
+    }
 
-    if (cheat_menu_is_open()) {
+    if (cheat_menu_is_open() || vkbd_is_open()) {
         if ((dirs & 1u) && !(g_prev_dirs & 1u)) g_cheat_btns |= CHEAT_BTN_UP;
         if ((dirs & 2u) && !(g_prev_dirs & 2u)) g_cheat_btns |= CHEAT_BTN_DOWN;
         if ((dirs & 4u) && !(g_prev_dirs & 4u)) g_cheat_btns |= CHEAT_BTN_LEFT;
         if ((dirs & 8u) && !(g_prev_dirs & 8u)) g_cheat_btns |= CHEAT_BTN_RIGHT;
         if ((b & ORBIS_PAD_BUTTON_CROSS) && !(pb & ORBIS_PAD_BUTTON_CROSS)) g_cheat_btns |= CHEAT_BTN_ACCEPT;
+        if ((b & ORBIS_PAD_BUTTON_SQUARE) && !(pb & ORBIS_PAD_BUTTON_SQUARE)) g_cheat_btns |= CHEAT_BTN_VKBD_BS;
+        if ((b & ORBIS_PAD_BUTTON_TRIANGLE) && !(pb & ORBIS_PAD_BUTTON_TRIANGLE)) g_cheat_btns |= CHEAT_BTN_VKBD_SP;
         if (((b & ORBIS_PAD_BUTTON_CIRCLE) && !(pb & ORBIS_PAD_BUTTON_CIRCLE)) ||
             ((b & ORBIS_PAD_BUTTON_OPTIONS) && !(pb & ORBIS_PAD_BUTTON_OPTIONS))) {
             g_cheat_btns |= CHEAT_BTN_BACK;
@@ -247,11 +266,6 @@ void hal_poll_events(void) {
     emit_key_edge((b & ORBIS_PAD_BUTTON_R1) != 0,       (pb & ORBIS_PAD_BUTTON_R1) != 0,       0x3D); /* F3 (Load) */
     emit_key_edge((b & ORBIS_PAD_BUTTON_L2) != 0,       (pb & ORBIS_PAD_BUTTON_L2) != 0,       0x15); /* Y */
     emit_key_edge((b & ORBIS_PAD_BUTTON_R2) != 0,       (pb & ORBIS_PAD_BUTTON_R2) != 0,       0x31); /* N */
-
-    /* L3 alone toggles 4:3 pillarbox vs 16:9 fullscreen */
-    if ((b & ORBIS_PAD_BUTTON_L3) && !(pb & ORBIS_PAD_BUTTON_L3) && !(b & ORBIS_PAD_BUTTON_R3)) {
-        g_fullscreen_169 = !g_fullscreen_169;
-    }
 
     g_prev_buttons = b;
 }

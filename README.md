@@ -37,7 +37,8 @@ Saves (`SAVEGAM*.CK4`) and configuration (`CONFIG.CK4`) are stored in the same d
 | Main Menu / Back | **Options** | `Esc` |
 | Quick Save / Quick Load | **L1 / R1** | `F2` / `F3` |
 | Dialog Yes / No | **L2 / R2** | `Y` / `N` |
-| Toggle 4:3 Pillarbox / 16:9 | **L3** | — |
+| Virtual On-Screen Keyboard (Save / High Score) | **L3** | `F8` (Linux) |
+| Toggle 4:3 Pillarbox / 16:9 | **R3** | — |
 | Open / Close Cheat Menu | **L3 + R3** | `F9` (Linux) |
 
 ### In-Game Cheat Menu (`L3 + R3`)

@@ -48,6 +48,9 @@ void dos_on_render_only(void) {
         }
     } else {
         ega_render_rgba(g_fb);
+        if (vkbd_is_open()) {
+            vkbd_render(g_fb);
+        }
     }
     hal_present_frame(g_fb);
     if (hal_should_quit()) {

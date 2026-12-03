@@ -71,6 +71,8 @@ void dos_on_render_only(void) {
     }
     if (cheat_menu_is_open()) {
         cheat_menu_render(&g_cpu, g_fb);
+    } else if (vkbd_is_open()) {
+        vkbd_render(g_fb);
     }
     hal_present_frame(g_fb);
     g_frame_count++;
