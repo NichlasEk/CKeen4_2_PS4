@@ -20,8 +20,9 @@ void kbd_io_out8(uint16_t port, uint8_t val);
 /* Called by HAL when a key/button is pressed or released (XT scancode; |0x80 for break) */
 void kbd_push_scancode(uint8_t scancode);
 
-/* Called on each 70 Hz VBlank to advance PIT timer and enqueue INT 08h ticks */
+/* Called on each 70 Hz VBlank / periodic tick to advance PIT timer */
 void pit_advance_vblank(DosCpu *cpu);
+void pit_pump_realtime(DosCpu *cpu);
 
 bool pit_has_pending_irq(void);
 void pit_consume_irq(void);

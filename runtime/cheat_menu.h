@@ -30,6 +30,9 @@ bool cheat_menu_update(DosCpu *cpu, uint32_t pressed_mask);
 /* Composite the cheat menu overlay onto the 320x200 RGBA framebuffer */
 void cheat_menu_render(DosCpu *cpu, uint32_t *fb_320x200);
 
+/* Render a clean loading splash while Keen 4 is in DOS text mode 0x03 */
+void cheat_menu_draw_loading(uint32_t *fb_320x200);
+
 #ifdef __cplusplus
 }
 #endif

@@ -32,6 +32,8 @@ void dos_on_render_only(void) {
         if (g_frame_count == 726) kbd_push_scancode(0x1C | 0x80);
         if (g_frame_count == 980) kbd_push_scancode(0x1C);       /* Enter -> Begin Normal Game (if menu opened later) */
         if (g_frame_count == 986) kbd_push_scancode(0x1C | 0x80);
+        if (g_frame_count == 1280) kbd_push_scancode(0x48);      /* Up arrow on Shadowlands map */
+        if (g_frame_count == 1340) kbd_push_scancode(0x48 | 0x80);
     }
 
     uint32_t cbtns = hal_take_cheat_buttons();
@@ -54,7 +56,19 @@ void dos_on_render_only(void) {
         }
     }
 
-    ega_render_rgba(g_fb);
+    if (ega_get_mode() != 0x0D && !g_headless_mode) {
+        cheat_menu_draw_loading(g_fb);
+        static int s_txt_frames = 0;
+        s_txt_frames++;
+        if (s_txt_frames == 25) kbd_push_scancode(0x39);
+        else if (s_txt_frames == 27) kbd_push_scancode(0x39 | 0x80);
+        else if (s_txt_frames > 60 && (s_txt_frames % 30) == 0) {
+            kbd_push_scancode(0x39);
+            kbd_push_scancode(0x39 | 0x80);
+        }
+    } else {
+        ega_render_rgba(g_fb);
+    }
     if (cheat_menu_is_open()) {
         cheat_menu_render(&g_cpu, g_fb);
     }
@@ -64,8 +78,11 @@ void dos_on_render_only(void) {
     if (hal_should_quit() || (g_max_frames > 0 && g_frame_count >= g_max_frames)) {
         if (g_screenshot_path) {
             if (hal_save_ppm(g_screenshot_path, g_fb)) {
-                printf("[keen4] Saved screenshot (%dx%d, frame %d) to %s\n",
-                       EGA_WIDTH, EGA_HEIGHT, g_frame_count, g_screenshot_path);
+                extern uint32_t audio_get_opl_writes(void);
+                extern uint32_t audio_get_opl_keyons(void);
+                printf("[keen4] Saved screenshot (%dx%d, frame %d) to %s (opl_writes=%u keyons=%u)\n",
+                       EGA_WIDTH, EGA_HEIGHT, g_frame_count, g_screenshot_path,
+                       audio_get_opl_writes(), audio_get_opl_keyons());
             }
         }
         g_cpu.halted = true;

@@ -330,9 +330,21 @@ void dos_check_irq(DosCpu *cpu) {
 }
 
 static int g_periodic_cnt = 0;
+static uint64_t g_last_periodic_render_us = 0;
 
 void dos_periodic_irq(DosCpu *cpu) {
     if (cpu->halted || g_in_irq) return;
+    if (!hal_is_headless()) {
+        pit_pump_realtime(cpu);
+        uint64_t now_us = hal_get_time_us();
+        if (g_last_periodic_render_us == 0 || (now_us - g_last_periodic_render_us) >= 16666ull) {
+            g_last_periodic_render_us = now_us;
+            dos_on_render_only();
+        }
+        return;
+    }
+
+    /* Fast deterministic headless mode */
     if (dos_get_flag(cpu, FLAG_IF)) {
         while (kbd_has_pending_irq() && dos_get_flag(cpu, FLAG_IF)) {
             kbd_consume_irq();

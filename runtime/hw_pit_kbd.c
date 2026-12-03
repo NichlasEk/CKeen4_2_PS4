@@ -1,5 +1,6 @@
 #include "hw_pit_kbd.h"
 #include "dos_runtime.h"
+#include "hal.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -21,6 +22,7 @@ typedef struct {
 
 static PitChannel g_pit[3];
 static double g_pit0_accum = 0.0;
+static uint64_t g_last_pit_us = 0;
 static int g_pit_pending_irqs = 0;
 static uint32_t g_bios_ticks = 0;
 
@@ -41,6 +43,7 @@ void pit_kbd_init(void) {
     g_pit[0].reload = 0; /* 65536 = 18.2065 Hz */
     g_pit[2].reload = 1000;
     g_pit0_accum = 0.0;
+    g_last_pit_us = 0;
     g_pit_pending_irqs = 0;
     g_bios_ticks = 0;
 
@@ -111,8 +114,50 @@ void pit_io_out8(uint16_t port, uint8_t val) {
     }
 }
 
+void pit_pump_realtime(DosCpu *cpu) {
+    /* Always drain queued keyboard scancodes as INT 09h */
+    while (g_sc_head != g_sc_tail && dos_get_flag(cpu, FLAG_IF)) {
+        g_last_scancode = g_scancode_q[g_sc_tail];
+        g_sc_tail = (g_sc_tail + 1) % KBD_Q_SIZE;
+        dos_invoke_irq(cpu, 0x09);
+    }
+
+    uint64_t now_us = hal_get_time_us();
+    if (g_last_pit_us == 0) {
+        g_last_pit_us = now_us;
+        return;
+    }
+    uint64_t elapsed_us = now_us - g_last_pit_us;
+    if (elapsed_us == 0) return;
+    if (elapsed_us > 100000ull) elapsed_us = 100000ull; /* clamp after pause/cheat menu */
+    g_last_pit_us = now_us;
+
+    uint32_t div = g_pit[0].reload ? g_pit[0].reload : 65536u;
+    double period_us = (1000000.0 * (double)div) / PIT_CLOCK_HZ;
+    if (period_us < 500.0) period_us = 500.0;
+
+    g_pit0_accum += (double)elapsed_us / period_us;
+    int n = (int)g_pit0_accum;
+    if (n > 0) {
+        g_pit0_accum -= (double)n;
+        if (n > 4) n = 4; /* prevent spiral of death */
+        for (int i = 0; i < n; i++) {
+            if (dos_get_flag(cpu, FLAG_IF)) {
+                dos_invoke_irq(cpu, 0x08);
+            } else if (g_pit_pending_irqs < 4) {
+                g_pit_pending_irqs++;
+            }
+        }
+    }
+}
+
 void pit_advance_vblank(DosCpu *cpu) {
-    /* Advance by 1/70th of a second (~14.2857 ms) */
+    if (!hal_is_headless()) {
+        pit_pump_realtime(cpu);
+        return;
+    }
+
+    /* Deterministic headless mode for fast automated tests */
     uint32_t div = g_pit[0].reload ? g_pit[0].reload : 65536u;
     double ticks_per_sec = PIT_CLOCK_HZ / (double)div;
     double ticks_this_vbl = ticks_per_sec / 70.0;
@@ -131,7 +176,6 @@ void pit_advance_vblank(DosCpu *cpu) {
         }
     }
 
-    /* Also drain any queued keyboard scancodes as INT 09h */
     while (g_sc_head != g_sc_tail && dos_get_flag(cpu, FLAG_IF)) {
         g_last_scancode = g_scancode_q[g_sc_tail];
         g_sc_tail = (g_sc_tail + 1) % KBD_Q_SIZE;

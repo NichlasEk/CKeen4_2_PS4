@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 200809L
 #include "hal.h"
 #include "cheat_menu.h"
 #include "hw_ega.h"
@@ -7,6 +8,7 @@
 #include <SDL.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 static bool g_headless = false;
 static bool g_quit = false;
@@ -215,4 +217,14 @@ uint32_t hal_take_cheat_buttons(void) {
     uint32_t m = g_cheat_btns;
     g_cheat_btns = 0;
     return m;
+}
+
+uint64_t hal_get_time_us(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000ull + (uint64_t)(ts.tv_nsec / 1000ull);
+}
+
+bool hal_is_headless(void) {
+    return g_headless;
 }

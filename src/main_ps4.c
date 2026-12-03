@@ -22,6 +22,7 @@ extern void ps4_trace(const char *msg);
 
 static DosCpu g_cpu;
 static uint32_t g_fb[EGA_WIDTH * EGA_HEIGHT];
+static int g_text_mode_frames = 0;
 
 void dos_on_render_only(void) {
     hal_poll_events();
@@ -33,7 +34,21 @@ void dos_on_render_only(void) {
         hal_poll_events();
         cheat_menu_update(&g_cpu, hal_take_cheat_buttons());
     }
-    ega_render_rgba(g_fb);
+    if (ega_get_mode() != 0x0D) {
+        cheat_menu_draw_loading(g_fb);
+        g_text_mode_frames++;
+        /* Auto-dismiss the DOS text startup screen once loaded so there is no blank wait */
+        if (g_text_mode_frames == 25) {
+            kbd_push_scancode(0x39); /* Space down */
+        } else if (g_text_mode_frames == 27) {
+            kbd_push_scancode(0x39 | 0x80); /* Space up */
+        } else if (g_text_mode_frames > 60 && (g_text_mode_frames % 30) == 0) {
+            kbd_push_scancode(0x39);
+            kbd_push_scancode(0x39 | 0x80);
+        }
+    } else {
+        ega_render_rgba(g_fb);
+    }
     hal_present_frame(g_fb);
     if (hal_should_quit()) {
         g_cpu.halted = true;

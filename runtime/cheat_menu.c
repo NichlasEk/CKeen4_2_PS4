@@ -306,3 +306,14 @@ void cheat_menu_render(DosCpu *cpu, uint32_t *fb_320x200) {
     }
     draw_text(fb_320x200, bx + 14, by + bh - 14, "D-PAD:MOVE  X:OK  O/L3+R3:BACK", 0xFF88CCEEu);
 }
+
+void cheat_menu_draw_loading(uint32_t *fb_320x200) {
+    fill_rect(fb_320x200, 0, 0, EGA_WIDTH, EGA_HEIGHT, 0xFF08142Cu, false);
+    fill_rect(fb_320x200, 32, 72, 256, 56, 0xFF0E2248u, false);
+    fill_rect(fb_320x200, 32, 72, 256, 2, 0xFF55FFFFu, false);
+    fill_rect(fb_320x200, 32, 126, 256, 2, 0xFF55FFFFu, false);
+    fill_rect(fb_320x200, 32, 72, 2, 56, 0xFF55FFFFu, false);
+    fill_rect(fb_320x200, 286, 72, 2, 56, 0xFF55FFFFu, false);
+    draw_text(fb_320x200, 82, 86, "COMMANDER KEEN 4", 0xFFFFEE55u);
+    draw_text(fb_320x200, 76, 104, "LOADING GAME DATA...", 0xFF55FFFFu);
+}
