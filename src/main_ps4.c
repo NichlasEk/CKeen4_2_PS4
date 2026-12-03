@@ -6,6 +6,7 @@
 
 #include <ctype.h>
 #include <dirent.h>
+#include <orbis/SystemService.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -71,6 +72,7 @@ static bool keen4_data_present(const char *dir) {
 }
 
 int main(void) {
+    sceSystemServiceHideSplashScreen();
     mkdir("/data/CKeen4", 0777);
 #ifdef EUTHERPORT_ENABLED
     const char *data_dir = "/data/CKeen4/EutherPort";
