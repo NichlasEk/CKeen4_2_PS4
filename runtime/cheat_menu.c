@@ -380,7 +380,7 @@ void vkbd_render(uint32_t *fb_320x200) {
     fill_rect(fb_320x200, bx, by, 2, bh, 0xFF55FFFFu, false);
     fill_rect(fb_320x200, bx + bw - 2, by, 2, bh, 0xFF55FFFFu, false);
 
-    draw_text(fb_320x200, bx + 8, by + 5, "KEYBOARD  X:TYPE  []:DEL  O/L3:CLOSE", 0xFFFFEE55u);
+    draw_text(fb_320x200, bx + 8, by + 5, "X:TYPE  SQUARE:BACKSPACE  O:CLOSE", 0xFFFFEE55u);
 
     const int cell_w = 29;
     const int cell_h = 15;

@@ -16,6 +16,7 @@ static const char *g_screenshot_path = NULL;
 static bool g_inject_keys = false;
 static bool g_headless_mode = false;
 static bool g_test_cheat = false;
+static bool g_test_load = false;
 
 void dos_on_render_only(void) {
     hal_poll_events();
@@ -26,14 +27,39 @@ void dos_on_render_only(void) {
         if (g_frame_count == 206) kbd_push_scancode(0x01 | 0x80);
         if (g_frame_count == 420) kbd_push_scancode(0x01);       /* Esc -> open Main Menu from title */
         if (g_frame_count == 426) kbd_push_scancode(0x01 | 0x80);
-        if (g_frame_count == 650) kbd_push_scancode(0x1C);       /* Enter -> New Game Menu */
-        if (g_frame_count == 656) kbd_push_scancode(0x1C | 0x80);
-        if (g_frame_count == 720) kbd_push_scancode(0x1C);       /* Enter -> Begin Normal Game */
-        if (g_frame_count == 726) kbd_push_scancode(0x1C | 0x80);
-        if (g_frame_count == 980) kbd_push_scancode(0x1C);       /* Enter -> Begin Normal Game (if menu opened later) */
-        if (g_frame_count == 986) kbd_push_scancode(0x1C | 0x80);
-        if (g_frame_count == 1280) kbd_push_scancode(0x48);      /* Up arrow on Shadowlands map */
-        if (g_frame_count == 1340) kbd_push_scancode(0x48 | 0x80);
+        if (g_test_load) {
+            if (g_frame_count == 650) kbd_push_scancode(0x1C);   /* Enter -> New Game Menu */
+            if (g_frame_count == 656) kbd_push_scancode(0x1C | 0x80);
+            if (g_frame_count == 720) kbd_push_scancode(0x1C);   /* Enter -> Begin Normal Game */
+            if (g_frame_count == 726) kbd_push_scancode(0x1C | 0x80);
+            if (g_frame_count == 980) kbd_push_scancode(0x1C);   /* Enter -> Begin Normal Game */
+            if (g_frame_count == 986) kbd_push_scancode(0x1C | 0x80);
+            if (g_frame_count == 1250) kbd_push_scancode(0x01);  /* Esc -> Main Menu (starts on RETURN TO GAME) */
+            if (g_frame_count == 1256) kbd_push_scancode(0x01 | 0x80);
+            if (g_frame_count == 1360) kbd_push_scancode(0x48);  /* Up -> CONFIGURE */
+            if (g_frame_count == 1364) kbd_push_scancode(0x48 | 0x80);
+            if (g_frame_count == 1380) kbd_push_scancode(0x48);  /* Up -> SAVE GAME */
+            if (g_frame_count == 1384) kbd_push_scancode(0x48 | 0x80);
+            if (g_frame_count == 1400) kbd_push_scancode(0x48);  /* Up -> LOAD GAME */
+            if (g_frame_count == 1404) kbd_push_scancode(0x48 | 0x80);
+            if (g_frame_count == 1430) kbd_push_scancode(0x1C);  /* Enter -> Open Load Menu */
+            if (g_frame_count == 1436) kbd_push_scancode(0x1C | 0x80);
+            if (g_frame_count == 1510) kbd_push_scancode(0x1C);  /* Enter -> Load SAVEGAM0.CK4! */
+            if (g_frame_count == 1516) kbd_push_scancode(0x1C | 0x80);
+            if (g_frame_count == 1580) kbd_push_scancode(0x15);  /* Y -> confirm */
+            if (g_frame_count == 1586) kbd_push_scancode(0x15 | 0x80);
+            if (g_frame_count == 1920) kbd_push_scancode(0x39);  /* Space -> unpause after load! */
+            if (g_frame_count == 1926) kbd_push_scancode(0x39 | 0x80);
+            if (g_frame_count == 1960) kbd_push_scancode(0x48);  /* Up -> walk on map! */
+            if (g_frame_count == 2020) kbd_push_scancode(0x48 | 0x80);
+        } else {
+            if (g_frame_count == 650) kbd_push_scancode(0x1C);   /* Enter -> New Game Menu */
+            if (g_frame_count == 656) kbd_push_scancode(0x1C | 0x80);
+            if (g_frame_count == 720) kbd_push_scancode(0x1C);   /* Enter -> Begin Normal Game */
+            if (g_frame_count == 726) kbd_push_scancode(0x1C | 0x80);
+            if (g_frame_count == 980) kbd_push_scancode(0x1C);   /* Enter -> Begin Normal Game */
+            if (g_frame_count == 986) kbd_push_scancode(0x1C | 0x80);
+        }
     }
 
     uint32_t cbtns = hal_take_cheat_buttons();
@@ -120,6 +146,9 @@ int main(int argc, char **argv) {
         } else if (strcmp(argv[i], "--test-cheat") == 0) {
             g_inject_keys = true;
             g_test_cheat = true;
+        } else if (strcmp(argv[i], "--test-load") == 0) {
+            g_inject_keys = true;
+            g_test_load = true;
         }
     }
     g_headless_mode = headless;

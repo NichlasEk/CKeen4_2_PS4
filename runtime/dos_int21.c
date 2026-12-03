@@ -27,6 +27,10 @@ typedef struct {
     uint16_t paras;
 } MemBlock;
 
+#ifdef __ORBIS__
+extern void ps4_trace(const char *msg);
+#endif
+
 static char g_data_dir[512] = ".";
 static DosHandle g_handles[MAX_DOS_HANDLES];
 static MemBlock g_blocks[MAX_MEM_BLOCKS];
@@ -460,6 +464,13 @@ void dos_int21(DosCpu *cpu) {
         }
         if (BX == 1 || BX == 2) {
             FILE *out = (BX == 2) ? stderr : stdout;
+#ifdef __ORBIS__
+            char lbuf[256];
+            size_t ln = CX < sizeof(lbuf) - 1 ? CX : sizeof(lbuf) - 1;
+            for (size_t i = 0; i < ln; i++) lbuf[i] = (char)dos_r8(cpu, DS, (uint16_t)(DX + i));
+            lbuf[ln] = '\0';
+            if (ln > 0) ps4_trace(lbuf);
+#endif
             for (uint16_t i = 0; i < CX; i++) {
                 fputc((int)dos_r8(cpu, DS, (uint16_t)(DX + i)), out);
             }
@@ -569,6 +580,13 @@ void dos_int21(DosCpu *cpu) {
         break;
     }
     case 0x4C: /* Terminate with return code AL */
+#ifdef __ORBIS__
+        {
+            char msg[64];
+            snprintf(msg, sizeof(msg), "[dos] INT 21h AH=4Ch exit code=%u", (unsigned)AL);
+            ps4_trace(msg);
+        }
+#endif
         cpu->halted = true;
         cpu->exit_code = AL;
         break;
