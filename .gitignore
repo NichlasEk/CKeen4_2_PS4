@@ -1,0 +1,25 @@
+# Copyrighted game data & extracted/generated artifacts (NEVER commit)
+data/
+extracted/
+generated/
+*.EXE
+*.exe
+*.CK4
+*.ck4
+
+# Build outputs & packages
+build/
+build-ps4/
+dist/
+*.pkg
+*.fself
+*.o
+*.a
+*.elf
+
+# Temporary / editor / python files
+__pycache__/
+*.pyc
+*.ppm
+*.log
+.DS_Store
