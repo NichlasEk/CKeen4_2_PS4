@@ -1,0 +1,26 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Commander Keen 4: Secret of the Oracle",
+  "system": "PC (DOS)",
+  "type": "recomp",
+  "project": "CKeen4_2_PS4",
+  "status": "released",
+  "targets": [
+    "PS4",
+    "Linux"
+  ],
+  "maintainers": [
+    {
+      "name": "NichlasEk",
+      "link": "https://github.com/NichlasEk"
+    }
+  ],
+  "notes": "EutherPort accepts a game folder or ZIP containing KEEN4E.EXE and the matching CK4 data.",
+  "links": [
+    {
+      "label": "Releases",
+      "url": "https://github.com/NichlasEk/CKeen4_2_PS4/releases"
+    }
+  ],
+  "approach": "Static 16-bit x86 to C99 translation with an interpreter for dynamic code."
+}
